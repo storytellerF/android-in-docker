@@ -2,9 +2,11 @@
 
 ## 构建架构
 
-`scripts/build-image.py` 先构建固定版本桌面依赖，再通过 Docker 构建 `docker/Dockerfile`。选定的桌面镜像、用户名、Java 提供方和版本、镜像来源通过构建参数传入。发布通过 Buildx 的 `--push` 支持两种架构。入口要求 Python 3.10+ 和 Bash；镜像构建不需要 Dev Container CLI 或宿主 Node.js。
+`scripts/build-image.py` 先构建固定版本桌面依赖，再通过 Docker 构建 `docker/Dockerfile`。选定的桌面镜像、用户名、Java 提供方和版本、镜像来源通过构建参数传入。发布使用 `docker buildx build --platform linux/amd64,linux/arm64 --push`。入口要求 Python 3.10+ 和 Bash；镜像构建不需要 Dev Container CLI 或宿主 Node.js。
 
-Dockerfile 按依赖顺序以 root 运行共享的 `features/*/install.sh`，通过 `_REMOTE_USER` 传递用户专用配置。Java、Node、Python 和 SDK 运行路径通过 `ENV` 声明；Feature 元数据只由外部 Dev Container 用户使用。修改运行路径时，同时更新 Dockerfile 和对应 Feature 元数据。
+Dockerfile 以 root 依次调用 Java、Node.js（含 npm registry 配置）、Python、SSH、KVM 和 Appium 的 `features/*/install.sh`，通过 `_REMOTE_USER` 传递用户专用配置。Java、Node、Python 和 SDK 运行路径通过 `ENV` 声明；[Feature 元数据](features/README.md)由外部 Dev Container 使用。修改运行路径时，同时更新 Dockerfile 和对应 Feature 元数据。
+
+Dockerfile 从固定版本的 `external/android-profile` 子模块复制 SDK/AVD 脚本和 profile，并复制项目的启动脚本与 Supervisor 配置。
 
 Debian/Ubuntu、Fedora 和 Arch 共用一套 NVM 实现安装 Node，在安装前应用来源选择。Alpine 使用发行版 Node.js 包。所有支持系统上的 Python 都使用发行版包，并在 `/usr/local/python/current/bin` 暴露稳定的 Python/pip 别名。选定用户拥有 `/usr/local/py-utils`，可以不使用 root 安装 pipx 应用。没有内置 `devcontainers/features` 安装器副本。
 

@@ -6,7 +6,7 @@ Android SDK 安装、AVD 创建和模拟器启动由固定版本的 `android-pro
 
 ## 环境要求
 
-- Docker Engine 和 Docker Compose v2。
+- Docker Engine 和 Docker Compose 2.24 或更新版本。
 - 构建宿主上具备支持子模块的 Git、Python 3.10+ 和 Bash。
 - 多平台发布需要 Docker Buildx 和镜像仓库访问权限。
 - 能访问互联网以下载构建依赖。
@@ -15,7 +15,7 @@ Android SDK 安装、AVD 创建和模拟器启动由固定版本的 `android-pro
 
 ## 快速开始
 
-在仓库根目录运行命令，初始化固定版本的桌面源码依赖：
+在仓库根目录初始化固定版本的 `desktop-in-docker` 和 `android-profile` 子模块：
 
 ```sh
 git submodule update --init --recursive
@@ -181,6 +181,10 @@ Android 镜像标签格式：
 | `--no-cn-mirror` | 禁用中国镜像源选择 |
 | `--latest` | 添加 `latest` 标签 |
 | `--no-snapshot` | 禁用 `snapshot` 标签 |
+| `--namespace <namespace>` | 覆盖镜像命名空间，传入空字符串时使用本地镜像 |
+| `--config <path>` | 选择配置文件，默认为仓库根目录的 `.env` |
+| `--project-name <name>` | 指定 Compose 项目名，用于隔离容器和命名卷 |
+| `--desktop-image <image>` | 本地构建时复用指定的桌面镜像 |
 | `-h, --help` | 显示命令帮助 |
 
 两个镜像源参数都未提供时，根据选定时区自动选择。
@@ -194,20 +198,24 @@ android-build --help
 
 ## Compose 与开发容器
 
-`docker/compose/docker-compose.yml` 定义所有服务和端口、SSH 授权密钥、日志、SDK/AVD 存储、shell 历史和开发缓存。默认启用全部功能。镜像标签不再包含 `-dev` 后缀，也不再接受 `-D` / `--dev`。
+[`docker/compose/docker-compose.yml`](docker/compose/docker-compose.yml) 定义服务和端口、SSH 授权密钥、日志、SDK/AVD 存储、shell 历史和开发缓存。镜像标签不再包含 `-dev` 后缀，也不再接受 `-D` / `--dev`。
 
-用于其他项目时，直接配置其 Dev Container，并选择 [Features 参考](features/README.md) 中介绍的可复用 Features。
+## Dev Container Features
+
+在其他项目的 Dev Container 中复用工具时，参见 [Features 参考](features/README.md) 中的选项和安装示例。
 
 ## 日志与诊断
 
-Supervisor 日志挂载在 `./logs`：
+Android SDK、AVD 和模拟器的 Supervisor 日志挂载在 `./logs`。手动启动的 Appium 将输出写到启动它的终端。
 
 ```sh
-tail -f ./logs/appium_stdout.log ./logs/appium_stderr.log
-docker compose -f docker/compose/docker-compose.yml -f docker/compose/docker-compose.kvm.yml ps
-docker compose -f docker/compose/docker-compose.yml -f docker/compose/docker-compose.kvm.yml exec android bash
-docker compose -f docker/compose/docker-compose.yml -f docker/compose/docker-compose.kvm.yml exec android supervisorctl status
+tail -f ./logs/android_stdout.log ./logs/android_stderr.log
+docker compose --env-file .env -f docker/compose/docker-compose.yml -f docker/compose/docker-compose.kvm.yml ps
+docker compose --env-file .env -f docker/compose/docker-compose.yml -f docker/compose/docker-compose.kvm.yml exec android bash
+docker compose --env-file .env -f docker/compose/docker-compose.yml -f docker/compose/docker-compose.kvm.yml exec android supervisorctl status
 ```
+
+这些命令使用默认配置文件和项目名。通过 `--project-name` 启动时，对诊断命令传入相同的项目名。使用基础 Compose 文件手动启动时，省略 KVM 覆盖文件。
 
 使用非默认镜像标签、命名空间或主目录时，保留构建脚本保存的 `IMAGE_REF` 和 `CONTAINER_HOME`。Compose 不再使用 `IMAGE_TAG`。
 
@@ -236,14 +244,4 @@ docker compose -f docker/compose/docker-compose.yml -f docker/compose/docker-com
 | `tests/smoke_features.py` | 真实工具、虚拟环境和 KVM 安装器测试 |
 | `tests/test_android_startup.py` | SDK/AVD/模拟器启动顺序与失败处理 |
 
-## Dev Container Features
-
-工具安装器位于 `features/`，旁边的 `devcontainer-feature.json` 元数据用于在其他 Dev Container 中复用。本仓库 Docker 构建直接调用安装脚本。各安装器内部选择来源：Java、Node.js 和 Python 支持根据环境变量和时区自动选择来源，也支持明确覆盖来源。Python 在 PyPI 和 TUNA 镜像之间切换 pip。Node.js 使用项目维护的脚本安装 NVM 和 Node；Python、pip、virtualenv 和 pipx 来自发行版包。不需要内置 Dev Container 安装器。
-
-`docker/Dockerfile` 按 Java、Node.js（含 npm registry 配置）、Python、SSH、KVM 权限和 Appium 的顺序安装。Debian/Ubuntu 和 Fedora 镜像还安装 VS Code。Android 环境准备使用固定版本子模块。选项和复用说明见 [Features 参考](features/README.md)。
-
-构建脚本先构建固定版本桌面源码，再对最终镜像运行 `docker build`，生成时间戳、snapshot、latest 和短标签。镜像发布使用 `docker buildx build --platform linux/amd64,linux/arm64 --push`。构建本仓库要求宿主安装 Python 3.10+ 和 Bash，不需要 Node.js 或 Dev Container CLI。
-
-Dockerfile 直接从固定版本的 `external/android-profile` 子模块复制 SDK/AVD 脚本和 profile，同时复制项目启动脚本和 Supervisor 配置。Appium 包含 UiAutomator2 和 storage/inspector 插件。SDK/AVD 环境准备、数据持久化、KVM 设备映射和 Compose 启动保留既有行为。
-
-贡献者验证说明见 [DEVELOPMENT.md](DEVELOPMENT.md)。
+构建实现和贡献者验证说明见[开发指南](DEVELOPMENT.md)。
