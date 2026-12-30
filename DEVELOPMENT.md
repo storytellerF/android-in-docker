@@ -73,7 +73,7 @@ npm 测试构建含 npm 和 sudo 的镜像，再禁用容器网络，分别为 r
 
 ## Feature 发布
 
-Feature 打包和 GHCR 发布与镜像构建相互独立。发布 workflow 安装 Dev Container CLI 0.87.0，并通过 `scripts/prepare-feature-release.py` 为目标命名空间暂存元数据。该发布 workflow 额外需要 Node.js。普通镜像构建和安装测试只使用 Python 3 和 Docker，不需要 Dev Container CLI。
+Feature 打包和 GHCR 发布与镜像构建相互独立。面向 `main` 的 PR、每次 `main` 推送和发布入口共用[只读检查](.github/workflows/check-features.yml)，验证来源选择和独立打包。仅修改 `features/README.md` 会运行检查，跳过 GHCR 发布。检查通过后，仅现有的主分支和手动发布作业获得 GHCR 写权限。发布 workflow 安装 Dev Container CLI 0.87.0，并通过 `scripts/prepare-feature-release.py` 为目标命名空间暂存元数据。该发布 workflow 额外需要 Node.js。普通镜像构建和安装测试只使用 Python 3 和 Docker，不需要 Dev Container CLI。
 
 ## 正式镜像与 Compose 集成
 
